@@ -2952,5 +2952,74 @@
   });
 })();
 </script>
+<!-- NUBE FIREBASE -->
+<script type="module">
+  import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
+  import { getDatabase, ref, set, onValue } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js';
+  import { getAuth, signInWithEmailAndPassword, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
+
+  const app = initializeApp({
+    apiKey: 'AIzaSyCFEB1_U_MWu4gB0SZzhOw0FtQenmZE3ec',
+    authDomain: 'erp-graderios-proerai.firebaseapp.com',
+    databaseURL: 'https://erp-graderios-proerai-default-rtdb.europe-west1.firebasedatabase.app',
+    projectId: 'erp-graderios-proerai',
+    appId: '1:862904161489:web:7a30fe28d4295a8f6b61f0'
+  });
+  const auth = getAuth(app);
+  const docRef = ref(getDatabase(app), 'rooms/proerai_graderios_v17/state');
+
+  let badge = document.getElementById('syncBadge');
+  if (!badge) {
+    badge = document.createElement('span'); badge.id = 'syncBadge'; badge.className = 'badge';
+    document.querySelector('.toolbar').appendChild(badge);
+  }
+  badge.style.cursor = 'pointer';
+  const aviso = (t, color) => { badge.textContent = t; badge.style.background = color || '#1e293b'; };
+
+  let lista = false, ultimo = '', reloj, parar;
+  // Se guarda como un único texto: Firebase borra las listas vacías y no admite puntos en los nombres
+  const texto = () => JSON.stringify({ projects: state.projects, compras: state.compras || null });
+  const subir = () => {
+    if (!lista) return;
+    const json = texto();
+    if (json === ultimo) return;
+    aviso('Nube: guardando…', '#0369a1');
+    set(docRef, { json, fecha: Date.now() })
+      .then(() => { ultimo = json; aviso('Nube: OK', '#15803d'); })
+      .catch(e => aviso('Nube: error ' + e.code, '#b91c1c'));
+  };
+
+  const guardar = save;
+  save = () => { guardar(); clearTimeout(reloj); reloj = setTimeout(subir, 600); };
+
+  const escuchar = () => onValue(docRef, snap => {
+    const json = snap.val()?.json;
+    if (!json) { lista = true; subir(); return; }   // nube vacía: sube lo de este equipo
+    if (json !== ultimo) {
+      const d = JSON.parse(json);
+      ultimo = json;
+      state.projects = d.projects;
+      if (d.compras) state.compras = d.compras;
+      if (!d.projects.some(p => p.id === state.activeId)) state.activeId = d.projects[0].id;
+      lista = false;
+      renderAll();
+      ultimo = texto();
+    }
+    lista = true;
+    aviso('Nube: OK', '#15803d');
+  }, e => aviso('Nube: sin permiso', '#b91c1c'));
+
+  onAuthStateChanged(auth, usuario => {
+    parar?.(); lista = false; ultimo = '';
+    if (usuario) { aviso('Nube: conectando…'); parar = escuchar(); }
+    else aviso('Nube: pulsa para entrar', '#b45309');
+  });
+  badge.onclick = () => {
+    if (auth.currentUser) return;
+    const correo = prompt('Correo de la nube');
+    const clave = correo && prompt('Contraseña');
+    if (clave) signInWithEmailAndPassword(auth, correo.trim(), clave).catch(e => aviso('No entra: ' + e.code, '#b91c1c'));
+  };
+</script>
 </body>
 </html>
